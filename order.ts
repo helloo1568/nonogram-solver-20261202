@@ -1,4 +1,4 @@
-import {learn} from './cdcl.ts';
+import {root as rootUnits} from './root.ts';
 // A run's start is encoded by monotone "starts no later than p" thresholds.
 function encode(text){
  const [head,...lines]=text.trim().split(/\r?\n/),[w,h]=head.split(/\s+/).map(Number);
@@ -33,10 +33,10 @@ function encode(text){
 }
 export function orderSolve(text, budget=45000000, mode=0){
  const {count:N,clauses,w,h}=encode(text);
- const root=learn(text,0,mode===5?0:4).root;
+ const root=rootUnits(text,mode!==5);
  for(const x of root)clauses.push([Math.abs(x)*2+ +(x<0)]);
 
- const sz=2*N+2, binary=Array.from({length:sz},()=>[]), watch=Array.from({length:sz},()=>[]);
+ const sz=2*N+2, binary=new Array(sz), watch=new Array(sz),ix=new Int32Array(sz+1);
  const heap=new Int32Array(N+1), index=new Int32Array(N+1), values=new Int8Array(N+1), saved=new Int8Array(N+1);
  const act=new Float64Array(N+1), levels=new Int32Array(N+1), seen=new Uint8Array(N+1), why=[];
  const trail=new Int32Array(N+1), cuts=new Int32Array(N+1), units=[], recent=[];
@@ -54,15 +54,19 @@ export function orderSolve(text, budget=45000000, mode=0){
  function assign(x,r){const i=x>>>1;levels[i]=dep;values[i]=saved[i]=flag(x);why[i]=r;trail[n++]=x;}
  function install(c,learned=false){
   if(c.length===2){
-   binary[c[0]].push(c[1]);binary[c[1]].push(c[0]);
+   (binary[c[0]]??=[]).push(c[1]);(binary[c[1]]??=[]).push(c[0]);
   }else if(c.length===1){if(!learned)units.push(c[0]);}
-  else {watch[c[0]].push(c);watch[c[1]].push(c);}
+  else {(watch[c[0]]??=[]).push(c);(watch[c[1]]??=[]).push(c);}
  }
  for(const c of clauses){
   if(!c.length)return {grid:null,work,conflicts};
   for(const x of c)act[x>>>1]+=.0001;
   install(c);
  }
+ for(let i=0;i<sz;i++)ix[i+1]=ix[i]+(binary[i]?.length??0);
+ const flat=new Int32Array(ix[sz]);
+ for(let i=0;i<sz;i++)if(binary[i])flat.set(binary[i],ix[i]);
+ binary.fill(undefined);
  for(let v=1;v<=N;v++){
   if(mode===3&&v<=w*h)act[v]+=.1;
   if(mode===4&&v>w*h)act[v]+=.1;
@@ -72,17 +76,21 @@ export function orderSolve(text, budget=45000000, mode=0){
  function prop(){
   while(head<n){
    const bad=trail[head++]^1, bin=binary[bad], ws=watch[bad];
-   work+=1+bin.length+ws.length;
-   for(let j=0;j<bin.length;j++){
+   work+=1+(bin?.length??0)+(ws?.length??0)+ix[bad+1]-ix[bad];
+   for(let j=ix[bad],z=ix[bad+1];j<z;j++){
+    const y=flat[j],v=vtest(y);
+    if(!v)assign(y,bad);else if(v!==flag(y))return [bad,y];
+   }
+   if(bin)for(let j=0;j<bin.length;j++){
     const y=bin[j],v=vtest(y);
     if(!v)assign(y,bad);
     else if(v!==flag(y))return [bad,y];
    }
-   for(let j=ws.length-1;j>=0;j--){
+   if(ws)for(let j=ws.length-1;j>=0;j--){
     const c=ws[j];if(c[0]===bad)c[0]=c[1],c[1]=bad;
     const x=c[0],v=vtest(x), f=flag(x);if(v===f)continue;
     let k=2;while(k<c.length){const z=c[k],t=vtest(z);if(!t||t===flag(z))break;k++;}
-    if(k<c.length){const z=c[k];c[1]=z;c[k]=bad;ws[j]=ws[ws.length-1];ws.pop();watch[z].push(c);}
+    if(k<c.length){const z=c[k];c[1]=z;c[k]=bad;ws[j]=ws[ws.length-1];ws.pop();(watch[z]??=[]).push(c);}
     else if(v)return c;
     else assign(x,c);
    }
@@ -136,7 +144,7 @@ export function orderSolve(text, budget=45000000, mode=0){
    if(conflicts%1800===0&&recent.length>1000){
     const batch=recent.splice(0,Math.floor(recent.length*.55)).sort((a,b)=>b.lbd-a.lbd||b.length-a.length);
     const del=new Set(batch.slice(0,Math.ceil(batch.length*.80)));
-    for(const ws of watch){let j=0;for(const c of ws)if(!del.has(c))ws[j++]=c;ws.length=j;}
+    for(const ws of watch)if(ws){let j=0;for(const c of ws)if(!del.has(c))ws[j++]=c;ws.length=j;}
    }
    inc*=mode===1?1.065:1.040;
    if(inc>1e80){inc*=1e-75;for(let i=1;i<=N;i++)act[i]*=1e-75;}
