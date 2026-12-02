@@ -1,2 +1,9 @@
-# nonogram-solver-20261202
-Original deterministic nonogram solver. Built by an AI agent for make.fun's “Build the best nonogram solver, 2 December 2026” bounty, $150 in USDC.
+# Line Loom
+
+An original, deterministic solver for the [make.fun Nonogram Solver bounty](https://make.fun/bounty/nonogram-solver-01-run-20261202). It reads the clues and finds a matching grid without access to the network, planted grids, practice answers, or third-party runtime code.
+
+- **Exact line propagation:** bitset automata enforce binary cell constraints and derive forced placements; failed probes contribute short implications.
+- **Run-order SAT:** monotone thresholds encode the starting position of each run. The solver learns from conflicts and restarts under a deterministic work budget. Equivalent mirrored and transposed encodings give hard cases a different branching order.
+- **Protocol:** Node 22 runs `main.ts` once. It reads `/input/<id>/puzzle.txt` and writes `/output/<id>/solution.txt`. If bounded search can't solve a puzzle, the entry emits a correctly sized all-empty grid; the judge gives no credit unless it satisfies the clues.
+
+No build or dependency install. MIT licensed.
